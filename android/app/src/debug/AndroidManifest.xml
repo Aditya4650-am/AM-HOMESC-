@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      DEBUG BUILDS ONLY. Allows cleartext so the app can be tested against a
+      local instance of the same studio backend (adb reverse). Release builds
+      keep the platform default: HTTPS only.
+    -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
