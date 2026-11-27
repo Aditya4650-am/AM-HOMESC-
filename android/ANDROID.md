@@ -11,38 +11,40 @@ android/
 │  ├─ engine/                       save engine (port of src/engine/*.ts)
 │  │  ├─ ContainerCodec.kt          XOR container + per-install key recovery
 │  │  ├─ JsonSpan.kt                byte-level JSON scanner (never re-serializes)
-│  │  ├─ SaveGame.kt                span patcher, staged writes, create-on-write
+│  │  ├─ JsonParser.kt              value reader for tagged {"t","v"} wrappers
+│  │  ├─ SaveGame.kt                span patcher, staged writes, append/create
 │  │  ├─ Integrity.kt               CeReas_R1 (C=) / R4 (V:) re-derivation
+│  │  ├─ CardAlbum.kt               card album + grant planner
+│  │  ├─ SeasonTicket.kt            season discovery + MAX GP
+│  │  ├─ Cosmetics.kt / Data.kt     frames, styles, badges, titles, avatars
+│  │  ├─ CloneEngine.kt             IGG content clone + opt-in progression
 │  │  └─ Catalog.kt                 field catalog
 │  ├─ device/
 │  │  ├─ RootShell.kt               su execution, binary-safe, timeouts
-│  │  └─ GameFiles.kt               pull / push / backup / restore / relaunch
-│  ├─ data/LicenseRepository.kt     same key system as the EXE
+│  │  └─ GameFiles.kt               pull / push / backup / restore / delete
+│  ├─ data/
+│  │  ├─ LicenseRepository.kt       same key system as the EXE
+│  │  └─ OwnerApi.kt                owner console (issue/list/revoke)
 │  └─ ui/                           theme, components, screens, view model
-├─ app/src/test/                    JVM engine parity tests
-└─ app/src/androidTest/             on-device tests (real save, real licence)
+├─ app/src/test/                    JVM engine parity tests (21)
+└─ app/src/androidTest/             on-device tests (9)
 ```
 
 ## Build
 
-Requirements: JDK 17+ (tested on 21), Android SDK with platform 34 and
-build-tools 34, Gradle 8.7.
+Requirements: JDK 17+ (tested on 21), Android SDK platform 34 + build-tools 34,
+Gradle 8.7.
 
 ```bash
 cd android
 # local.properties -> sdk.dir=<your Android SDK>
-gradle assembleDebug          # debug APK (allows cleartext for local testing)
+gradle assembleDebug          # debug APK (cleartext allowed, for local testing)
 gradle assembleRelease        # release APK (HTTPS only, signed)
+gradle testDebugUnitTest      # 21 engine tests
+gradle connectedDebugAndroidTest   # 9 on-device tests (needs root + the game)
 ```
 
-Release signing reads `android/keystore.properties` (git-ignored):
-
-```
-storeFile=/absolute/path/to/release.jks
-storePassword=…
-keyAlias=…
-keyPassword=…
-```
+Release signing reads `android/keystore.properties` (git-ignored).
 
 ## Install
 
@@ -52,20 +54,24 @@ adb shell am start -n com.homescapestool.app/.MainActivity
 ```
 
 The device must be **rooted** (`su` granting uid 0) and Homescapes opened at
-least once so `/data/data/com.playrix.homescapes/SaveGame.db` exists.
+least once.
 
-## What it does
+## Features
 
-- **Login** — `HS-XXXXX-…` keys against the same backend the PC tool uses
-  (`POST /api/license/activate`, token sent as `x-hs-token`,
-  `GET /api/license/verify`). Plan, expiry, device limit and revocation are all
-  decided server-side. Auto-resume on launch, sign-out in Settings.
-- **Dashboard** — live account name, level, coins, star balance, match-3 level,
-  lives, integrity state, device/root/game status.
-- **Editor** — account, profile and booster fields; every value is the real
-  number read from the save. Staged changes are highlighted.
-- **Save** — reload, backup, restore, apply & push.
-- **Logs** — every operation, newest first.
+| Screen | What it does |
+|---|---|
+| **Login** | `HS-XXXXX-…` keys against the same backend as the PC tool (`/api/license/activate` → opaque token in `x-hs-token` → `/verify`). Auto-resume, sign-out. |
+| **Dashboard** | Live account name, level, coins, star balance, match-3 level, lives, integrity state, device/root/game status. |
+| **Editor** | Account, profile and booster fields; every value is the real number read from the save; staged edits highlighted. |
+| **Tools** | Entry to every feature below. |
+| **IGG Account Clone** | Whole-home content transplant from the bundled IGG account (rooms, designs, garden, characters, avatars, costumes, albums). Optional tick also copies level / match-3 level / coins / stars, with the coin clamp and jump warnings. |
+| **Cards** | All 150 cards / 15 sets; pick any, choose 1–4 copies, send. Owned rows are bumped in place, new rows appended, `lastSeenProgress` re-derived. |
+| **Cosmetics** | 176 avatars, 14 frames, 8 styles, 14 badges, 24 titles — grant + equip from the real catalog, with the measured `NewItems` mirroring and `ProfileData` materialization. |
+| **Season Pass** | Season discovered from `GameModifiers` (never hard-coded); MAX GP writes 10,000 points + the GoldenTicket flag. |
+| **Owner Console** | Owner passcode → issue / list / revoke keys through the same endpoint as the desktop Owner tab. |
+| **Save** | Reload, backup, restore, apply & push. |
+| **Fresh Start** | Copies the three save files into app storage, deletes them, relaunches the game. |
+| **Activity Log** | Every operation, newest first. |
 
 ### Push safety (identical to the EXE)
 
@@ -75,59 +81,61 @@ least once so `/data/data/com.playrix.homescapes/SaveGame.db` exists.
 4. verify the written size equals the payload size
 5. relaunch
 
-Edits are byte splices — the save is **never re-serialized**. `Properties.level`
-(the field the in-game Profile draws) is created on write when absent. Before
-touching the device the output container is decoded again and every numeric
-edit is re-read; a mismatch aborts the push.
+Every feature goes through ONE pipeline: pull fresh bytes → plan → apply ops →
+re-derive R1/R4 → commit → **decode the output again** → push → reload. Edits
+are byte splices; the save is never re-serialized.
 
 ## Testing performed (28 Nov 2026)
 
-Environment: **MEmu instance 0 (Android 9, API 28, x86_64), root granted**,
-Homescapes installed, save present.
+Environment: **MEmu (Android 9, API 28), root granted**, Homescapes installed.
 
-| Test | Result |
+**JVM engine tests — 21/21 pass**
+- codec: plain JSON, XOR round-trip through a recovered 731-byte key (240 KB),
+  junk refused, Playrix empty values preserved
+- save: create-on-write, dotted-literal keys, multiple appends into one array,
+  staged-value overlay
+- integrity: R1/R4 re-derivation, u32 star math
+- cards: bump + append + derived set progress, stock cap, 3 appends in one batch
+- season: discovery, MAX GP write, idempotency, RemoteGroup refused
+- cosmetics: avatar flags + equip, frame wrapper materialization, style
+  `NewItems` mirroring, unknown id refused
+- clone: whole-root transplant, progress kept out, opt-in progression with clamp,
+  progression root refused, splice into an existing object
+
+**On-device tests — 9/9 pass**
+- root probe; live save decode/edit/re-encode/verify
+- real `activate` → token → `verify`; unknown key refused
+- cards planner on the live album (append lands in memory)
+- clone planner against the real save with the bundled 4.5 MB donor
+- clone progression clamps on real values
+- cosmetics grant/equip on the live profile
+- season discovery on the live `GameModifiers`
+
+**Bugs caught by these tests and fixed**
+- licence HTTP on the main thread → `NetworkOnMainThreadException`
+- `CeReas_R4` written as `V=` instead of `V:` (would have broken star mirrors)
+- staged values invisible to reads, so mirrors were derived from stale numbers
+- appending three cards to an empty array produced `}{` without a comma
+- `create()` split dotted-literal keys (`Currency.XPoints.amount`) into nested
+  objects; it now finds the deepest existing parent
+
+**Real writes through the UI, checked afterwards with the desktop engine**
+
+| Action | Result on the device save |
 |---|---|
-| Build debug + signed release | pass |
-| `testDebugUnitTest` — 8 engine cases (plain JSON, create-on-write, two creates per parent, R1/R4 re-derive, u32 star math, 240 KB XOR round-trip through a recovered 731-byte key, junk refused, Playrix empty-value preserved) | 8/8 pass |
-| `connectedDebugAndroidTest` — root probe | pass |
-| on-device: pull real 728 KB save, decode (per-install key recovered), edit `Properties.coins` + `Properties.level`, re-encode, re-decode, verify values | pass |
-| on-device: `activate` → token → `verify` against a real deployment (same server), plan `month`, device registered | pass |
-| on-device: unknown key refused by the server | pass |
-| UI: login screen, invalid-key error, unreachable-server error | pass |
-| UI: auto-resume with a valid session → dashboard | pass |
-| UI: load live save through root → name `ZENITSU491`, level 40, coins 127 899, stars 999, match-3 41, lives 5 | pass |
-| UI: stage `Properties.coins = 500000` → Apply & Push | pass |
-| Independent check of the written device file with the **PC engine** | `coins 500000`, `level 40`, `LID_Lvl 41`, container re-encoded, name intact |
-| Release APK launch against the hosted backend | pass — `SERVER ONLINE`, no crash |
+| Cards: send card 5 + card 1, 1 copy | `card_05` appended as row 52 with stock 1; `card_01` stock 2→3; `set_01.lastSeenProgress` re-derived to 9 |
+| IGG Account Clone (content only) | RoomDesign 0→145, Avatars 0→404, PhotoAlbums 42→1611, StepsState 0→2603, Characters 285→3110, garden 7→67 — while `name/level/coins` stayed `tesths / 40 / 25300` and the cards album survived |
+| Reload after each push | app re-read the device and showed the new values |
 
-Bugs found and fixed **by these tests**:
-- licence HTTP ran on the main thread → `NetworkOnMainThreadException`
-  (network moved to `Dispatchers.IO`).
-- `CeReas_R4` was written as `V=` instead of `V:` (would have broken the star
-  mirror); caught by the JVM test.
-- staged values were invisible to reads, so mirrors were derived from the old
-  numbers; fixed with a staged-value overlay.
+The clone pushed 434 KB → 627 KB, the game accepted it and relaunched, and the
+pre-clone file was kept at `SaveGame.db.hcsbak` (434,738 bytes).
 
-## Limitations / not yet done
+## Known limitations
 
-- **In-game visual confirmation on this MEmu instance is blocked** by the game's
-  own "Update Required!" gate (server-driven, appears before the home screen).
-  The written save was verified byte-level and through the app instead.
-- **VPhoneOS was not tested**: there is no VPhoneOS device available on this PC.
-  The root path it needs (`su -c`) is the one tested on MEmu; a real VPhoneOS
-  pass still has to be run on your phone.
-- Feature set today: account/profile/booster editing, save management.
-  Cards, cosmetics, season pass (MAX_GP), IGG clone, fresh start and the owner
-  panel are **not ported yet**.
-- adb's IME mangles typed characters on this emulator, so the login *typing*
-  was verified through the same code path in an instrumented test rather than
-  by keyboard input.
-
-## Security notes
-
-- Root is used only to read/write the game's own save file and to stop/start
-  the game.
-- The licence token is an opaque server-sealed blob; no key, secret or
-  credential is stored or hardcoded in the app.
-- Release builds do not allow cleartext HTTP; only debug builds do, so they can
-  be tested against a local instance of the same backend.
+- **In-game visual confirmation is blocked on this MEmu instance** by the
+  game's own "Update Required!" gate (server-driven, before the home screen).
+  Writes are verified byte-level and by re-reading through the app instead.
+- **VPhoneOS has not been tested**: no VPhoneOS device is available here. The
+  root path it needs is the one proven on MEmu.
+- adb's IME mangles typed characters on this emulator, so login *typing* was
+  proven through the same code path in an instrumented test.

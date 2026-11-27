@@ -24,14 +24,18 @@ import com.homescapestool.app.ui.components.ScreenHeader
 import com.homescapestool.app.ui.theme.Palette
 
 @Composable
-fun LogsScreen(state: UiState) {
+fun LogsScreen(state: UiState, onBack: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 18.dp),
     ) {
-        Spacer(Modifier.height(10.dp))
-        ScreenHeader("Activity log", "Every operation this session, newest first")
+        Spacer(Modifier.height(8.dp))
+        if (onBack != null) {
+            FeatureHeader("Activity log", "Every operation this session, newest first", onBack)
+        } else {
+            ScreenHeader("Activity log", "Every operation this session, newest first")
+        }
         Spacer(Modifier.height(16.dp))
 
         if (state.logs.isEmpty()) {

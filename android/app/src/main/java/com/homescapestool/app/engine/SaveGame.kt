@@ -99,30 +99,42 @@ class SaveGame(val raw: ByteArray) {
     }
 
     /**
-     * Stage insertion of a NEW member into an existing object. `path` is the
-     * full dotted path; the parent must already exist.
+     * Stage insertion of a NEW member. The parent is the deepest EXISTING
+     * object on the path, so Playrix's literal dotted keys work:
+     * `Currency.SSPProcedure46Points.amount` goes in as one literal member of
+     * `Currency`, not as a nested `{SSPProcedure46Points:{amount:…}}`.
      */
     fun create(path: String, value: Any?) {
-        val cut = path.lastIndexOf('.')
-        val parentPath = if (cut <= 0) "" else path.substring(0, cut)
-        val key = if (cut <= 0) path else path.substring(cut + 1)
-        val parent = if (parentPath.isEmpty()) null else member(parentPath)
-        if (parent != null && parent.type != "object") {
-            throw SaveError("$parentPath is not an object; cannot add $key")
-        }
         if (has(path)) throw SaveError("$path already exists")
         if (!createdPaths.add(path)) throw SaveError("$path already staged")
 
+        var parentPath = ""
+        var cut = path.length
+        while (true) {
+            val dot = path.lastIndexOf('.', cut - 1)
+            if (dot < 0) break
+            val cand = path.substring(0, dot)
+            if (has(cand)) {
+                if (typeOf(cand) != "object") {
+                    throw SaveError("$cand is not an object; cannot add ${path.substring(dot + 1)}")
+                }
+                parentPath = cand
+                break
+            }
+            cut = dot
+        }
+        val key = if (parentPath.isEmpty()) path else path.substring(parentPath.length + 1)
+        val parent = if (parentPath.isEmpty()) null else member(parentPath)
+
         val kids = children(parentPath)
         val anchor: Int = if (kids.isNotEmpty()) {
-            val last = member(kids.last())
-            // Insert after the last member's value. An EMPTY value (`"k":,`)
-            // has valStart == valEnd, which is still a safe anchor.
-            last.valEnd
+            // After the last member's value. An EMPTY value (`"k":,`) has
+            // valStart == valEnd, which is still a safe anchor.
+            member(kids.last()).valEnd
         } else if (parent != null) {
             parent.valStart + 1
         } else {
-            throw SaveError("cannot create a root member")
+            throw SaveError("cannot create a root member in an empty save")
         }
         val text = (if (kids.isNotEmpty()) ",\"" else "\"") + escapeJson(key) + "\":" +
             String(Json.encode(value), Charsets.UTF_8)
@@ -133,6 +145,39 @@ class SaveGame(val raw: ByteArray) {
     /** Write a value into `path`, creating the leaf when the save lacks it. */
     fun setOrCreate(path: String, value: Any?) {
         if (has(path)) set(path, value) else create(path, value)
+    }
+
+    /** Append one element to an EXISTING array (the cards album, lists). */
+    fun append(path: String, value: Any?) {
+        val m = member(path)
+        if (m.type != "array") throw SaveError("$path is not an array")
+        val kids = children(path)
+        val payload = String(Json.encode(value), Charsets.UTF_8)
+        if (kids.isEmpty()) {
+            // First element lands right after `[`; later ones need the comma.
+            val at = inserts.getOrPut(m.valStart + 1) { ArrayList() }
+            at.add(if (at.isEmpty()) payload else ",$payload")
+        } else {
+            inserts.getOrPut(member(kids.last()).valEnd) { ArrayList() }.add(",$payload")
+        }
+    }
+
+    /** Parsed JSON of a member's current value (reads staged values too). */
+    fun value(path: String): Any? = JsonParser.parse(rawText(path))
+
+    /**
+     * A member's value with Playrix's `{"t":"…","v":…}` wrapper removed — what
+     * the desktop `field().value` returns.
+     */
+    fun fieldValue(path: String): Any? = JsonParser.unwrap(value(path))
+
+    /** Number of elements in an array indexed as `path[0..]`. */
+    fun arrayCount(path: String): Int {
+        if (!has(path)) return 0
+        if (typeOf(path) != "array") return 0
+        var n = 0
+        while (has("$path[$n]")) n++
+        return n
     }
 
     /** True when at least one edit is staged. */

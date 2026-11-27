@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,14 +42,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.homescapestool.app.ui.components.GlassCard
+import com.homescapestool.app.ui.components.StudioBackground
+import com.homescapestool.app.ui.screens.CardsScreen
+import com.homescapestool.app.ui.screens.CloneScreen
+import com.homescapestool.app.ui.screens.CosmeticsScreen
 import com.homescapestool.app.ui.screens.EditorScreen
+import com.homescapestool.app.ui.screens.Feature
+import com.homescapestool.app.ui.screens.FreshStartScreen
 import com.homescapestool.app.ui.screens.HomeScreen
 import com.homescapestool.app.ui.screens.LoginScreen
 import com.homescapestool.app.ui.screens.LogsScreen
+import com.homescapestool.app.ui.screens.OwnerScreen
 import com.homescapestool.app.ui.screens.SaveScreen
+import com.homescapestool.app.ui.screens.SeasonScreen
 import com.homescapestool.app.ui.screens.SettingsScreen
-import com.homescapestool.app.ui.components.GlassCard
-import com.homescapestool.app.ui.components.StudioBackground
+import com.homescapestool.app.ui.screens.ToolsScreen
 import com.homescapestool.app.ui.theme.HomescapesToolTheme
 import com.homescapestool.app.ui.theme.Palette
 
@@ -57,8 +66,8 @@ private data class Tab(val label: String, val icon: ImageVector)
 private val TABS = listOf(
     Tab("Home", Icons.Rounded.Dashboard),
     Tab("Editor", Icons.Rounded.Tune),
+    Tab("Tools", Icons.Rounded.GridView),
     Tab("Save", Icons.Rounded.Save),
-    Tab("Logs", Icons.Rounded.Article),
     Tab("Settings", Icons.Rounded.Settings),
 )
 
@@ -83,47 +92,66 @@ fun AppRoot(vm: StudioViewModel) {
 @Composable
 private fun MainShell(state: UiState, vm: StudioViewModel) {
     var tab by remember { mutableIntStateOf(0) }
+    var feature by remember { mutableStateOf<Feature?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.fillMaxHeight().widthIn(max = 760.dp)) {
-                when (tab) {
-                    0 -> HomeScreen(
-                        state = state,
-                        onRefresh = vm::refreshDevice,
-                        onLoad = vm::loadFromDevice,
-                        onBackup = vm::backupNow,
-                        onToggleGame = vm::gameControl,
-                        onApplyPush = vm::applyAndPush,
-                        onOpenEditor = { tab = 1 },
-                    )
-                    1 -> EditorScreen(
-                        state = state,
-                        onStage = vm::stage,
-                        onApplyPush = vm::applyAndPush,
-                        onClear = vm::clearStaged,
-                        onLoad = vm::loadFromDevice,
-                    )
-                    2 -> SaveScreen(
-                        state = state,
-                        onLoad = vm::loadFromDevice,
-                        onBackup = vm::backupNow,
-                        onRestore = vm::restoreBackup,
-                        onApplyPush = vm::applyAndPush,
-                        onToggleGame = vm::gameControl,
-                    )
-                    3 -> LogsScreen(state)
-                    else -> SettingsScreen(
-                        state = state,
-                        deviceId = vm.deviceId(),
-                        serverUrl = vm.serverUrl(),
-                        onSaveServer = vm::setServer,
-                        onLogout = vm::logout,
-                    )
+            Box(Modifier.fillMaxHeight().widthIn(max = 900.dp)) {
+                val open = feature
+                if (open != null) {
+                    val back = { feature = null; vm.clearFeatureResult() }
+                    when (open) {
+                        Feature.CLONE -> CloneScreen(state, back, vm::cloneAccount)
+                        Feature.CARDS -> CardsScreen(state, back, vm::grantCards)
+                        Feature.COSMETICS -> CosmeticsScreen(state, back) { kind, id, equip ->
+                            vm.applyCosmetic(kind, id, equip)
+                        }
+                        Feature.SEASON -> SeasonScreen(state, back, vm::maxSeason)
+                        Feature.OWNER -> OwnerScreen(
+                            state, back, vm::ownerRefresh, vm::ownerIssue, vm::ownerSetActive,
+                        )
+                        Feature.LOGS -> LogsScreen(state, back)
+                        Feature.FRESH -> FreshStartScreen(state, back, vm::freshStart)
+                    }
+                } else {
+                    when (tab) {
+                        0 -> HomeScreen(
+                            state = state,
+                            onRefresh = vm::refreshDevice,
+                            onLoad = vm::loadFromDevice,
+                            onBackup = vm::backupNow,
+                            onToggleGame = vm::gameControl,
+                            onApplyPush = vm::applyAndPush,
+                            onOpenEditor = { tab = 1 },
+                        )
+                        1 -> EditorScreen(
+                            state = state,
+                            onStage = vm::stage,
+                            onApplyPush = vm::applyAndPush,
+                            onClear = vm::clearStaged,
+                            onLoad = vm::loadFromDevice,
+                        )
+                        2 -> ToolsScreen(state = state, onOpen = { feature = it })
+                        3 -> SaveScreen(
+                            state = state,
+                            onLoad = vm::loadFromDevice,
+                            onBackup = vm::backupNow,
+                            onRestore = vm::restoreBackup,
+                            onApplyPush = vm::applyAndPush,
+                            onToggleGame = vm::gameControl,
+                        )
+                        else -> SettingsScreen(
+                            state = state,
+                            deviceId = vm.deviceId(),
+                            serverUrl = vm.serverUrl(),
+                            onSaveServer = vm::setServer,
+                            onLogout = vm::logout,
+                        )
+                    }
                 }
             }
         }
-        BottomBar(selected = tab, onSelect = { tab = it })
+        BottomBar(selected = tab, onSelect = { tab = it; feature = null })
     }
 }
 

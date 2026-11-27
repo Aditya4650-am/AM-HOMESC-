@@ -94,6 +94,10 @@ class LicenseRepository(private val context: Context) {
         prefs.edit().remove("token").remove("snap").apply()
     }
 
+    /** Owner console call (same endpoint the desktop Owner tab uses). */
+    suspend fun owner(payload: JSONObject): JSONObject =
+        request("POST", "/api/license/owner", payload)
+
     suspend fun serverReachable(): Boolean = try {
         val json = request("GET", "/api/health", null)
         json.optBoolean("ok", false)
