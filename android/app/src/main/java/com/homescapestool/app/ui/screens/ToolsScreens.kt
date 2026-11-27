@@ -65,6 +65,7 @@ import com.homescapestool.app.engine.Cards
 import com.homescapestool.app.engine.Cosmetics
 import com.homescapestool.app.engine.CosmeticsData
 import com.homescapestool.app.ui.UiState
+import com.homescapestool.app.ui.components.AssetImage
 import com.homescapestool.app.ui.components.Banner
 import com.homescapestool.app.ui.components.GhostButton
 import com.homescapestool.app.ui.components.GlassCard
@@ -76,14 +77,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Feature(val title: String, val subtitle: String, val icon: ImageVector, val accent: Color) {
-    CLONE("IGG Account Clone", "The whole home, one tap", Icons.Rounded.Home, Palette.Gold),
-    CARDS("Cards", "Send any card to the album", Icons.Rounded.Style, Palette.Violet),
-    COSMETICS("Cosmetics", "Avatars, frames, styles, badges, titles", Icons.Rounded.Face, Palette.Teal),
-    SEASON("Season Pass", "MAX GP — max the season track", Icons.Rounded.WorkspacePremium, Palette.GoldDeep),
-    OWNER("Owner Console", "Issue, list and revoke keys", Icons.Rounded.Key, Palette.Violet),
-    LOGS("Activity Log", "Every operation this session", Icons.Rounded.Refresh, Palette.Muted),
-    FRESH("Fresh Start", "Remove the save, keep a backup", Icons.Rounded.DeleteForever, Palette.Err),
+enum class Feature(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val art: String,
+) {
+    CLONE("IGG Account Clone", "The whole home, one tap", Icons.Rounded.Home, Palette.Gold, "ui/nav-home.png"),
+    CARDS("Cards", "Album · send to friends", Icons.Rounded.Style, Palette.Violet, "ui/nav-cards.png"),
+    COSMETICS("Cosmetics", "Avatars, frames, styles, badges, titles", Icons.Rounded.Face, Palette.Teal, "ui/nav-frames.png"),
+    SEASON("Season Pass", "MAX GP — max the season track", Icons.Rounded.WorkspacePremium, Palette.GoldDeep, "ui/nav-homepass.png"),
+    OWNER("Owner Console", "Issue, list and revoke keys", Icons.Rounded.Key, Palette.Violet, "ui/gear.png"),
+    LOGS("Console", "Everything the tool does", Icons.Rounded.Refresh, Palette.Muted, "ui/nav-stats.png"),
+    FRESH("Fresh Start", "Remove the save, keep a backup", Icons.Rounded.DeleteForever, Palette.Err, "ui/nav-decor.png"),
 }
 
 @Composable
@@ -141,7 +148,7 @@ private fun FeatureCard(f: Feature, modifier: Modifier, onClick: () -> Unit) {
                     .background(f.accent.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(f.icon, null, tint = f.accent, modifier = Modifier.size(20.dp))
+                AssetImage(f.art, Modifier.size(26.dp), contentDescription = f.title)
             }
             Spacer(Modifier.height(10.dp))
             Text(

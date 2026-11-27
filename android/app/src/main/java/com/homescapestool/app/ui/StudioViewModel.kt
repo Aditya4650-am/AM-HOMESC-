@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.homescapestool.app.data.LicenseRepository
 import com.homescapestool.app.data.OwnerApi
+import com.homescapestool.app.data.PlayrixApi
 import com.homescapestool.app.device.DeviceInfo
 import com.homescapestool.app.device.GameFiles
 import com.homescapestool.app.device.RootShell
@@ -15,6 +16,7 @@ import com.homescapestool.app.engine.CodecResult
 import com.homescapestool.app.engine.ContainerCodec
 import com.homescapestool.app.engine.Cosmetics
 import com.homescapestool.app.engine.Field
+import com.homescapestool.app.engine.Friends
 import com.homescapestool.app.engine.Integrity
 import com.homescapestool.app.engine.Op
 import com.homescapestool.app.engine.SeasonTicket
@@ -22,6 +24,7 @@ import com.homescapestool.app.engine.SaveError
 import com.homescapestool.app.engine.SaveGame
 import com.homescapestool.app.engine.applyOps
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +59,7 @@ class LoadedSave(
     val integrity: Integrity.Report = Integrity.read(save)
     val playerName: String = if (save.has("Properties.name")) save.string("Properties.name") else ""
     val cards: Cards.AlbumState = Cards.read(save)
+    val friends: List<Friends.Friend> = Friends.read(save)
     val season: SeasonTicket.Candidate? = runCatching { SeasonTicket.select(save) }.getOrNull()
     val ownedAvatars: Set<String> = Cosmetics.owned(save, Cosmetics.Kind.AVATARS)
     val ownedFrames: Set<String> = Cosmetics.owned(save, Cosmetics.Kind.FRAMES)
@@ -92,6 +96,11 @@ data class UiState(
     val ownerBusy: Boolean = false,
     val ownerError: String? = null,
     val ownerIssued: String? = null,
+    val sending: Boolean = false,
+    val sendDone: Int = 0,
+    val sendTotal: Int = 0,
+    val sendProgress: String = "",
+    val sendReport: List<String> = emptyList(),
 ) {
     val dirty: Boolean get() = pending.isNotEmpty()
 }
@@ -259,8 +268,71 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun maxSeason() {
-        pushWith("Season maxed") { save ->
+    /**
+     * Send cards to friends through Playrix's own SaveBox — the same live flow
+     * the desktop client uses, so the recipient really receives the card.
+     * One (card, friend) pair per round-trip, paced like the desktop UI.
+     */
+    fun sendCardsToFriends(friendIds: List<String>, nums: List<Int>) {
+        if (_ui.value.sending) return
+        if (friendIds.isEmpty() || nums.isEmpty()) {
+            log(LogEntry.Level.WARN, "Nothing to send", "Pick at least one friend and one card")
+            return
+        }
+        val total = friendIds.size * nums.size
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(sending = true, sendDone = 0, sendTotal = total, sendProgress = "Registering account…", sendReport = emptyList())
+            }
+            val api = PlayrixApi()
+            try {
+                val creds = withContext(Dispatchers.IO) { api.register() }
+                log(LogEntry.Level.OK, "Playrix account opened", "${creds.name} · level ${creds.level} · ${creds.cityId}")
+
+                var sent = 0
+                var failed = 0
+                var done = 0
+                val report = ArrayList<String>()
+                outer@ for (num in nums) {
+                    for (friend in friendIds) {
+                        val cardId = Cards.cardIdOf(num)
+                        val res = withContext(Dispatchers.IO) { api.sendCard(creds, friend, cardId) }
+                        done++
+                        if (res.ok && res.status == "sent") sent++
+                        else {
+                            failed++
+                            if (report.size < 40) report.add("$cardId → $friend: ${res.error ?: res.status}")
+                        }
+                        _ui.update {
+                            it.copy(
+                                sendDone = done,
+                                sendProgress = "Sent $sent · failed $failed · $done/$total",
+                                sendReport = report.toList(),
+                            )
+                        }
+                        if (done < total) delay(850)
+                    }
+                }
+                _ui.update {
+                    it.copy(
+                        sending = false,
+                        sendProgress = "Done — sent $sent of $total",
+                        sendReport = report,
+                    )
+                }
+                log(
+                    if (failed == 0) LogEntry.Level.OK else LogEntry.Level.WARN,
+                    "Cards sent to friends",
+                    "$sent of $total delivered" + if (failed == 0) "" else " · $failed failed",
+                )
+            } catch (e: Exception) {
+                _ui.update { it.copy(sending = false, sendProgress = "Failed", sendReport = listOf(e.message ?: "unknown error")) }
+                log(LogEntry.Level.ERR, "Send to friends failed", e.message ?: "unknown error")
+            }
+        }
+    }
+
+    fun maxSeason() {        pushWith("Season maxed") { save ->
             val plan = SeasonTicket.planMax(save)
             val errs = save.applyOps(plan.ops)
             if (errs.isNotEmpty()) throw SaveError(errs.first())

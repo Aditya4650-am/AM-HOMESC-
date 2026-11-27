@@ -44,9 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.homescapestool.app.ui.components.GlassCard
 import com.homescapestool.app.ui.components.StudioBackground
-import com.homescapestool.app.ui.screens.CardsScreen
+import com.homescapestool.app.ui.screens.CardsScreenPremium
 import com.homescapestool.app.ui.screens.CloneScreen
-import com.homescapestool.app.ui.screens.CosmeticsScreen
+import com.homescapestool.app.ui.screens.ConsoleScreen
+import com.homescapestool.app.ui.screens.CosmeticsScreenPremium
 import com.homescapestool.app.ui.screens.EditorScreen
 import com.homescapestool.app.ui.screens.Feature
 import com.homescapestool.app.ui.screens.FreshStartScreen
@@ -102,22 +103,27 @@ private fun MainShell(state: UiState, vm: StudioViewModel) {
                     val back = { feature = null; vm.clearFeatureResult() }
                     when (open) {
                         Feature.CLONE -> CloneScreen(state, back, vm::cloneAccount)
-                        Feature.CARDS -> CardsScreen(state, back, vm::grantCards)
-                        Feature.COSMETICS -> CosmeticsScreen(state, back) { kind, id, equip ->
+                        Feature.CARDS -> CardsScreenPremium(
+                            state = state,
+                            onBack = back,
+                            onSendAlbum = vm::grantCards,
+                            onSendFriends = vm::sendCardsToFriends,
+                        )
+                        Feature.COSMETICS -> CosmeticsScreenPremium(state, back) { kind, id, equip ->
                             vm.applyCosmetic(kind, id, equip)
                         }
                         Feature.SEASON -> SeasonScreen(state, back, vm::maxSeason)
                         Feature.OWNER -> OwnerScreen(
                             state, back, vm::ownerRefresh, vm::ownerIssue, vm::ownerSetActive,
                         )
-                        Feature.LOGS -> LogsScreen(state, back)
+                        Feature.LOGS -> ConsoleScreen(state, back)
                         Feature.FRESH -> FreshStartScreen(state, back, vm::freshStart)
                     }
                 } else {
                     when (tab) {
                         0 -> HomeScreen(
                             state = state,
-                            onRefresh = vm::refreshDevice,
+                            onConnect = { vm.refreshDevice(); vm.loadFromDevice() },
                             onLoad = vm::loadFromDevice,
                             onBackup = vm::backupNow,
                             onToggleGame = vm::gameControl,

@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,16 +33,51 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.homescapestool.app.engine.Catalog
 import com.homescapestool.app.engine.Field
 import com.homescapestool.app.ui.UiState
+import com.homescapestool.app.ui.components.AssetImage
 import com.homescapestool.app.ui.components.Banner
-import com.homescapestool.app.ui.components.FieldRow
 import com.homescapestool.app.ui.components.GlassCard
 import com.homescapestool.app.ui.components.GradientButton
 import com.homescapestool.app.ui.components.ScreenHeader
 import com.homescapestool.app.ui.components.SectionLabel
+import com.homescapestool.app.ui.components.StatCard
 import com.homescapestool.app.ui.theme.Palette
+
+/** Real game art per field — the same icons the desktop tool shows. */
+internal fun iconForField(path: String): String? = when {
+    path == "Properties.coins" -> "ui/coin-tile.png"
+    path.contains("Stars") -> "ui/star-tile.png"
+    path == "Properties.level" -> "ui/crown.png"
+    path == "Properties.LID_Lvl" -> "ui/nav-stats.png"
+    path == "Properties.avatarId" -> "ui/nav-styles.png"
+    path.contains("BombAndLine") -> "boosters/game-bombline.png"
+    path.contains("Lightning") -> "boosters/game-ball.png"
+    path.contains("MultiplyFish") -> "boosters/game-plane.png"
+    path.contains("Hammer") -> "boosters/pack-hammer.webp"
+    path.contains("HorizontalLine") -> "boosters/pack-broom.webp"
+    path.contains("VerticalLine") -> "boosters/pack-kettlebell.webp"
+    path.contains("Reshuffle") -> "boosters/pack-fan.webp"
+    path.contains("Swap") -> "boosters/pack-glove.webp"
+    else -> null
+}
+
+private fun emojiForField(path: String): String = when {
+    path == "Properties.lives.current" -> "❤"
+    path == "Properties.name" -> "👤"
+    path == "Properties.firstPlayTime" -> "📅"
+    else -> "•"
+}
+
+private fun accentForField(path: String) = when {
+    path == "Properties.coins" -> Palette.Gold
+    path.contains("Stars") -> Palette.Teal
+    path == "Properties.level" -> Palette.Violet
+    path.contains("Lives") -> Palette.Ok
+    else -> Palette.Muted
+}
 
 @Composable
 fun EditorScreen(
@@ -55,29 +91,20 @@ fun EditorScreen(
     var editing by remember { mutableStateOf<Field?>(null) }
 
     if (save == null) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp),
-        ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Spacer(Modifier.height(10.dp))
-            ScreenHeader("Field editor", "Load the game save first")
+            ScreenHeader("All stats", "Connect first")
             Spacer(Modifier.height(24.dp))
             GlassCard {
-                Text(
-                    "No save loaded yet.",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Palette.Text,
-                )
+                Text("No save loaded yet.", style = MaterialTheme.typography.titleMedium, color = Palette.Text)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "The editor reads the live SaveGame.db through root, so every value you " +
-                        "see is the account's real number.",
+                    "Every value shown here is read live from SaveGame.db through root — nothing is guessed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.Muted,
                 )
                 Spacer(Modifier.height(16.dp))
-                GradientButton("Load game save", onClick = onLoad, loading = state.saveLoading)
+                GradientButton("Connect to the game", onLoad, loading = state.saveLoading)
             }
         }
         return
@@ -91,9 +118,8 @@ fun EditorScreen(
     ) {
         Spacer(Modifier.height(10.dp))
         ScreenHeader(
-            "Field editor",
-            if (state.dirty) "${state.pending.size} staged · push to apply"
-            else "Tap a field to change it",
+            "All stats",
+            if (state.dirty) "${state.pending.size} staged · push to apply" else "Tap any stat to edit it",
         ) {
             if (state.dirty) {
                 IconButton(onClick = onClear) {
@@ -110,30 +136,45 @@ fun EditorScreen(
                 onClick = onApplyPush,
                 enabled = !state.busy,
                 loading = state.busy,
-                icon = Icons.Rounded.Upload,
+                icon = Icons.Rounded.CheckCircle,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
         for (group in Catalog.groups) {
-            SectionLabel(group.label)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (field in group.fields) {
-                    val staged = state.pending.containsKey(field.path)
-                    val current = state.pending[field.path]
-                        ?: save.values[field.path]
-                        ?: if (save.save.has(field.path)) "" else "—"
-                    FieldRow(
-                        label = field.label,
-                        path = field.path,
-                        value = current.toString(),
-                        staged = staged,
-                        onClick = { editing = field },
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (group.id) {
+                    "boosters" -> AssetImage("boosters/pack-hammer.webp", Modifier.size(18.dp))
+                    "profile" -> AssetImage("ui/nav-frames.png", Modifier.size(18.dp))
+                    else -> AssetImage("ui/nav-stats.png", Modifier.size(18.dp))
                 }
+                Spacer(Modifier.width(8.dp))
+                SectionLabel(group.label)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(8.dp))
+
+            for (row in group.fields.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (field in row) {
+                        val staged = state.pending.containsKey(field.path)
+                        val shown = state.pending[field.path] ?: save.values[field.path]
+                        StatCard(
+                            label = field.label,
+                            value = shown?.toString() ?: "—",
+                            sub = field.path,
+                            accent = accentForField(field.path),
+                            staged = staged,
+                            iconPath = iconForField(field.path),
+                            emoji = emojiForField(field.path),
+                            onClick = { editing = field },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(10.dp))
         }
 
         if (save.integrity.r1Present || save.integrity.r4Present) {
@@ -157,14 +198,21 @@ fun EditorScreen(
             containerColor = Palette.Surface,
             titleContentColor = Palette.Text,
             textContentColor = Palette.Muted,
-            title = { Text(field.label) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val icon = iconForField(field.path)
+                    if (icon != null) {
+                        AssetImage(icon, Modifier.size(26.dp))
+                    } else {
+                        Text(emojiForField(field.path), fontSize = 20.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(field.label)
+                }
+            },
             text = {
                 Column {
-                    Text(
-                        field.path,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.Dim,
-                    )
+                    Text(field.path, style = MaterialTheme.typography.bodySmall, color = Palette.Dim)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = text,
@@ -189,14 +237,6 @@ fun EditorScreen(
                     if (field.warning.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Banner(field.warning, Palette.Warn)
-                    }
-                    if (isText) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Set empty to stage the value as an empty string.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Palette.Dim,
-                        )
                     }
                 }
             },

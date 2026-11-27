@@ -200,7 +200,7 @@ fun LoginScreen(state: UiState, onActivate: (String) -> Unit) {
 
             Spacer(Modifier.height(36.dp))
             Text(
-                "v1.0.0",
+                "v" + com.homescapestool.app.BuildConfig.VERSION_NAME,
                 style = MaterialTheme.typography.labelSmall,
                 color = Palette.Dim.copy(alpha = 0.6f),
             )

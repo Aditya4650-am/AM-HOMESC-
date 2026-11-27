@@ -1,6 +1,5 @@
 package com.homescapestool.app.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,46 +16,35 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.MonetizationOn
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.homescapestool.app.R
 import com.homescapestool.app.ui.UiState
+import com.homescapestool.app.ui.components.ActionTile
+import com.homescapestool.app.ui.components.AssetImage
 import com.homescapestool.app.ui.components.Banner
 import com.homescapestool.app.ui.components.GhostButton
 import com.homescapestool.app.ui.components.GlassCard
 import com.homescapestool.app.ui.components.GradientButton
 import com.homescapestool.app.ui.components.ScreenHeader
-import com.homescapestool.app.ui.components.SectionLabel
-import com.homescapestool.app.ui.components.StatTile
+import com.homescapestool.app.ui.components.StatCard
 import com.homescapestool.app.ui.components.StatusPill
 import com.homescapestool.app.ui.theme.Palette
 
 @Composable
 fun HomeScreen(
     state: UiState,
-    onRefresh: () -> Unit,
+    onConnect: () -> Unit,
     onLoad: () -> Unit,
     onBackup: () -> Unit,
     onToggleGame: (Boolean) -> Unit,
@@ -75,81 +63,97 @@ fun HomeScreen(
         Spacer(Modifier.height(10.dp))
         ScreenHeader(
             title = "Dashboard",
-            subtitle = if (save != null) "Connected game · ${save.playerName.ifBlank { "Unknown player" }}"
-            else "Load your game to begin",
+            subtitle = if (save != null) "Connected · ${save.playerName.ifBlank { "Unknown player" }}"
+            else "Connect to read the live game",
         ) {
-            GhostButton(
-                text = "Refresh",
-                onClick = onRefresh,
-                icon = Icons.Rounded.Refresh,
+            StatusPill(
+                when {
+                    device?.rooted != true -> "NO ROOT"
+                    save != null -> "LIVE"
+                    else -> "READY"
+                },
+                when {
+                    device?.rooted != true -> Palette.Err
+                    save != null -> Palette.Ok
+                    else -> Palette.Muted
+                },
             )
         }
 
         Spacer(Modifier.height(16.dp))
 
-        // ------------------------------------------------ account hero -----
+        // ------------------------------------------------------- hero -----
         GlassCard(accent = Palette.Gold) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(46.dp)
-                        .background(Palette.Gold.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+                        .size(52.dp)
+                        .background(Palette.Gold.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.logo),
-                        contentDescription = null,
-                        modifier = Modifier.size(38.dp),
-                    )
+                    AssetImage("ui/app-icon.png", Modifier.size(44.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (save != null) save.playerName.ifBlank { "Player" } else "No save loaded",
+                        save?.playerName?.ifBlank { "Player" } ?: "No account loaded",
                         style = MaterialTheme.typography.titleLarge,
                         color = Palette.Text,
                     )
                     Text(
-                        if (save != null) "Level ${save.values["Properties.level"]?.toString() ?: "—"}"
-                        else "Press Load game",
+                        save?.let { "Level ${it.values["Properties.level"] ?: "—"} · ${it.friends.size} friends" }
+                            ?: "Press Connect",
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.Muted,
                     )
                 }
-                StatusPill(
-                    text = if (save != null) "LIVE" else "IDLE",
-                    color = if (save != null) Palette.Ok else Palette.Muted,
-                )
+                AssetImage("ui/crown.png", Modifier.size(34.dp))
             }
 
             Spacer(Modifier.height(16.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile(
+                StatCard(
                     label = "Coins",
                     value = save?.values?.get("Properties.coins")?.toString() ?: "—",
+                    sub = "Properties.coins",
                     accent = Palette.Gold,
+                    staged = state.pending.containsKey("Properties.coins"),
+                    iconPath = "ui/coin-tile.png",
+                    onClick = onOpenEditor,
                     modifier = Modifier.weight(1f),
                 )
-                StatTile(
+                StatCard(
                     label = "Stars",
                     value = starBalance(save),
+                    sub = "R4 balance",
                     accent = Palette.Teal,
+                    staged = false,
+                    iconPath = "ui/star-tile.png",
+                    onClick = onOpenEditor,
                     modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile(
-                    label = "Match-3",
-                    value = save?.values?.get("Properties.LID_Lvl")?.toString() ?: "—",
+                StatCard(
+                    label = "Level",
+                    value = save?.values?.get("Properties.level")?.toString() ?: "—",
+                    sub = "profile level",
                     accent = Palette.Violet,
+                    staged = state.pending.containsKey("Properties.level"),
+                    iconPath = "ui/nav-stats.png",
+                    onClick = onOpenEditor,
                     modifier = Modifier.weight(1f),
                 )
-                StatTile(
+                StatCard(
                     label = "Lives",
                     value = save?.values?.get("Properties.lives.current")?.toString() ?: "—",
+                    sub = "current",
                     accent = Palette.Ok,
+                    staged = state.pending.containsKey("Properties.lives.current"),
+                    emoji = "❤",
+                    onClick = onOpenEditor,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -171,9 +175,9 @@ fun HomeScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         when {
-                            absent -> "No R1/R4 mirrors on this save — nothing to re-derive"
-                            ok -> "Integrity mirrors in sync (R1/R4)"
-                            else -> "Mirrors will be re-derived on push (R1/R4)"
+                            absent -> "No R1/R4 mirrors on this save"
+                            ok -> "Integrity mirrors in sync"
+                            else -> "Mirrors will be re-derived on push"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = tone,
@@ -184,7 +188,58 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // ------------------------------------------------------ device -----
+        // ---------------------------------------------------- actions -----
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionTile(
+                label = "Connect",
+                caption = if (save != null) "Re-read the save" else "Root + read game",
+                iconPath = "ui/nav-home.png",
+                accent = Palette.Teal,
+                loading = state.saveLoading,
+                onClick = onConnect,
+                modifier = Modifier.weight(1f),
+            )
+            ActionTile(
+                label = "Save",
+                caption = "Backup this exact save",
+                iconPath = "ui/save-glyph.png",
+                accent = Palette.Gold,
+                enabled = !state.busy,
+                onClick = onBackup,
+                modifier = Modifier.weight(1f),
+            )
+            ActionTile(
+                label = "Push",
+                caption = if (state.dirty) "${state.pending.size} staged" else "Apply & write",
+                iconPath = "ui/push-glyph.png",
+                accent = Palette.Err,
+                enabled = state.dirty && !state.busy,
+                loading = state.busy,
+                onClick = onApplyPush,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton(
+                text = if (device?.gameRunning == true) "Stop game" else "Open game",
+                onClick = { onToggleGame(device?.gameRunning != true) },
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.Memory,
+            )
+            GhostButton(
+                text = "Edit all stats",
+                onClick = onOpenEditor,
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.Info,
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ----------------------------------------------------- device -----
         GlassCard(accent = Palette.Teal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Memory, null, tint = Palette.Teal, modifier = Modifier.size(18.dp))
@@ -196,35 +251,18 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text(
-                device?.model ?: "Unknown device",
-                style = MaterialTheme.typography.titleMedium,
-                color = Palette.Text,
-            )
-            Text(
-                "Android ${device?.android ?: "?"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.Muted,
-            )
+            Text(device?.model ?: "Unknown device", style = MaterialTheme.typography.titleMedium, color = Palette.Text)
+            Text("Android ${device?.android ?: "?"}", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill(
-                    "ROOT ${if (device?.rooted == true) "ON" else "OFF"}",
-                    if (device?.rooted == true) Palette.Ok else Palette.Err,
-                )
-                StatusPill(
-                    if (device?.gameInstalled == true) "GAME FOUND" else "NO GAME",
-                    if (device?.gameInstalled == true) Palette.Ok else Palette.Err,
-                )
-                StatusPill(
-                    if (device?.gameRunning == true) "RUNNING" else "STOPPED",
-                    if (device?.gameRunning == true) Palette.Teal else Palette.Muted,
-                )
+                StatusPill("ROOT ${if (device?.rooted == true) "ON" else "OFF"}", if (device?.rooted == true) Palette.Ok else Palette.Err)
+                StatusPill(if (device?.gameInstalled == true) "GAME FOUND" else "NO GAME", if (device?.gameInstalled == true) Palette.Ok else Palette.Err)
+                StatusPill(if (device?.gameRunning == true) "RUNNING" else "STOPPED", if (device?.gameRunning == true) Palette.Teal else Palette.Muted)
             }
             if (device?.rooted == false) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
-                    "Root is required. Enable root in this emulator / VPhoneOS settings, then press Refresh.",
+                    "Root is required. Enable root in this emulator / VPhoneOS settings, then press Connect.",
                     Palette.Err,
                 )
             }
@@ -232,83 +270,41 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // ----------------------------------------------------- actions -----
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton(
-                text = if (state.saveLoading) "Reading…" else "Load game",
-                onClick = onLoad,
-                icon = Icons.Rounded.Download,
-                enabled = !state.saveLoading,
-                modifier = Modifier.weight(1f),
-            )
-            GhostButton(
-                text = "Backup",
-                onClick = onBackup,
-                icon = Icons.Rounded.Save,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton(
-                text = if (device?.gameRunning == true) "Stop game" else "Open game",
-                onClick = { onToggleGame(device?.gameRunning != true) },
-                icon = if (device?.gameRunning == true) Icons.Rounded.PowerSettingsNew else Icons.Rounded.OpenInNew,
-                modifier = Modifier.weight(1f),
-            )
-            GhostButton(
-                text = "Edit fields",
-                onClick = onOpenEditor,
-                icon = Icons.Rounded.Bolt,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(18.dp))
-
         if (state.dirty) {
             GlassCard(accent = Palette.Gold) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Upload, null, tint = Palette.Gold, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${state.pending.size} change${if (state.pending.size == 1) "" else "s"} staged",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Palette.Gold,
-                    )
-                }
+                Text(
+                    "${state.pending.size} change${if (state.pending.size == 1) "" else "s"} staged",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Palette.Gold,
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Push writes the save, re-derives the R1/R4 mirrors, backs up the current " +
-                        "file and relaunches the game.",
+                    "Push writes the save, re-derives R1/R4, backs up the current file and relaunches.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.Muted,
                 )
                 Spacer(Modifier.height(14.dp))
                 GradientButton(
-                    text = if (state.busy) (state.busyLabel.ifBlank { "Working…" }) else "Apply & Push",
+                    text = if (state.busy) state.busyLabel.ifBlank { "Working…" } else "Apply & Push",
                     onClick = onApplyPush,
                     enabled = !state.busy,
                     loading = state.busy,
-                    icon = Icons.Rounded.Upload,
+                    icon = Icons.Rounded.CheckCircle,
                 )
             }
-        } else {
+        } else if (save == null) {
             GradientButton(
-                text = "Load game save",
-                onClick = onLoad,
+                text = "Connect to the game",
+                onClick = onConnect,
                 enabled = !state.saveLoading,
                 loading = state.saveLoading,
-                icon = Icons.Rounded.Download,
+                icon = Icons.Rounded.Memory,
             )
         }
 
         Spacer(Modifier.height(28.dp))
     }
 }
-
-@Composable
-private fun Modifier.modulusWeight(): Modifier = this.fillMaxWidth(0.42f)
 
 private fun starBalance(save: com.homescapestool.app.ui.LoadedSave?): String {
     if (save == null) return "—"

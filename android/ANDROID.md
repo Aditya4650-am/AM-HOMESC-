@@ -65,13 +65,21 @@ least once.
 | **Editor** | Account, profile and booster fields; every value is the real number read from the save; staged edits highlighted. |
 | **Tools** | Entry to every feature below. |
 | **IGG Account Clone** | Whole-home content transplant from the bundled IGG account (rooms, designs, garden, characters, avatars, costumes, albums). Optional tick also copies level / match-3 level / coins / stars, with the coin clamp and jump warnings. |
-| **Cards** | All 150 cards / 15 sets; pick any, choose 1–4 copies, send. Owned rows are bumped in place, new rows appended, `lastSeenProgress` re-derived. |
-| **Cosmetics** | 176 avatars, 14 frames, 8 styles, 14 badges, 24 titles — grant + equip from the real catalog, with the measured `NewItems` mirroring and `ProfileData` materialization. |
+| **Cards** | All 150 cards / 15 sets with per-set colours; pick any, 1–4 copies, send to the album. A second mode lists the account's **friends** (read from `UserProfileFriendsStorage`) and delivers cards to them through Playrix's real **SaveBox** flow. |
+| **Cosmetics** | 176 avatars, 14 frames, 8 styles, 14 badges, 24 titles — grant + equip from the real catalog, drawn with the shipped game artwork where the pack has it (frames/styles/badges) and branded monogram tiles where it does not. |
 | **Season Pass** | Season discovered from `GameModifiers` (never hard-coded); MAX GP writes 10,000 points + the GoldenTicket flag. |
 | **Owner Console** | Owner passcode → issue / list / revoke keys through the same endpoint as the desktop Owner tab. |
 | **Save** | Reload, backup, restore, apply & push. |
 | **Fresh Start** | Copies the three save files into app storage, deletes them, relaunches the game. |
-| **Activity Log** | Every operation, newest first. |
+| **Console** | iOS-style terminal with traffic lights, monospace feed, coloured level tags and a blinking cursor. |
+
+### Design
+
+Premium dark studio theme: glass cards with accent gradients, real game art
+(crown, coins, stars, booster packs, nav glyphs, cosmetic frames/styles/badges),
+two-column stat cards on the dashboard and editor, big **Connect / Save / Push**
+action tiles, and the console terminal. All touch targets are Material-3 sized;
+the layout is width-capped for tablets and scrolls on phones.
 
 ### Push safety (identical to the EXE)
 
@@ -127,15 +135,24 @@ Environment: **MEmu (Android 9, API 28), root granted**, Homescapes installed.
 | IGG Account Clone (content only) | RoomDesign 0→145, Avatars 0→404, PhotoAlbums 42→1611, StepsState 0→2603, Characters 285→3110, garden 7→67 — while `name/level/coins` stayed `tesths / 40 / 25300` and the cards album survived |
 | Reload after each push | app re-read the device and showed the new values |
 
+| Friends + send | Result |
+|---|---|
+| Friends read from the live save | 3 friends: `chbv` (level 1), `Huy` (20001), `Zenitsu` (656) |
+| Send card 01 to `chbv` via Playrix SaveBox | **"Done — sent 1 of 1"**, logged in the console with the registered sender (`tesths · level 41 · Pj1aSFVLHv`) |
+| Failure surface | each failed (card, friend) pair is listed in the panel and the console; 403 cadence is retried, 401 is not |
+
 The clone pushed 434 KB → 627 KB, the game accepted it and relaunched, and the
 pre-clone file was kept at `SaveGame.db.hcsbak` (434,738 bytes).
 
 ## Known limitations
 
+- **Sending cards to friends is a live Playrix call.** It needs internet, the
+  device advertising id (root), and the recipient's city to still exist. The
+  app reports every rejection instead of claiming success.
 - **In-game visual confirmation is blocked on this MEmu instance** by the
   game's own "Update Required!" gate (server-driven, before the home screen).
   Writes are verified byte-level and by re-reading through the app instead.
 - **VPhoneOS has not been tested**: no VPhoneOS device is available here. The
   root path it needs is the one proven on MEmu.
-- adb's IME mangles typed characters on this emulator, so login *typing* was
-  proven through the same code path in an instrumented test.
+- Items the art pack does not cover (avatars, titles, one frame) use a branded
+  monogram tile rather than a fake game icon.

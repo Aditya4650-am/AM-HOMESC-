@@ -1,6 +1,8 @@
 package com.homescapestool.app.ui.components
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,13 +25,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -339,3 +345,157 @@ fun FieldRow(
         }
     }
 }
+
+/* ------------------------------------------------------- premium pieces -- */
+
+/** Decode a bundled asset image (game art) once and draw it. */
+@Composable
+fun AssetImage(
+    path: String?,
+    modifier: Modifier,
+    contentDescription: String? = null,
+    contentScale: ContentScale = ContentScale.Fit,
+) {
+    if (path.isNullOrBlank()) return
+    val ctx = LocalContext.current
+    val bitmap = remember(path) {
+        runCatching {
+            ctx.assets.open(path).use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+    val image = bitmap?.let { remember(it) { it.asImageBitmap() } }
+    if (image != null) {
+        Image(
+            bitmap = image,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = contentScale,
+        )
+    }
+}
+
+/**
+ * One editable stat: real game art, label, big value and the field path.
+ * Tapping opens the same editor dialog the list rows used.
+ */
+@Composable
+fun StatCard(
+    label: String,
+    value: String,
+    sub: String,
+    accent: Color,
+    staged: Boolean,
+    iconPath: String? = null,
+    emoji: String? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = if (staged) Palette.Gold.copy(alpha = 0.10f) else Palette.Surface.copy(alpha = 0.85f),
+        border = BorderStroke(
+            1.dp,
+            if (staged) Palette.Gold.copy(alpha = 0.55f) else accent.copy(alpha = 0.22f),
+        ),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .background(accent.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (iconPath != null) {
+                        AssetImage(iconPath, Modifier.size(24.dp), contentDescription = label)
+                    } else {
+                        Text(emoji ?: "•", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (staged) {
+                    Text(
+                        "STAGED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Palette.Gold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black),
+                color = if (staged) Palette.Gold else Palette.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.sp),
+                color = Palette.Muted,
+                maxLines = 1,
+            )
+            Text(
+                sub,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                color = Palette.Dim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Large primary action with a real glyph, used on the dashboard. */
+@Composable
+fun ActionTile(
+    label: String,
+    caption: String,
+    iconPath: String,
+    accent: Color,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .height(86.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(enabled = enabled && !loading, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = Palette.Surface.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, if (enabled) accent.copy(alpha = 0.45f) else Palette.Stroke),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = accent,
+                    )
+                } else {
+                    AssetImage(iconPath, Modifier.size(24.dp), label)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
+                    color = if (enabled) Palette.Text else Palette.Dim,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                caption,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                color = Palette.Muted,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
